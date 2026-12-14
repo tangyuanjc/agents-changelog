@@ -7950,7 +7950,7 @@ JC 17:31 双命题:
 ## [2026-12-14 19:26 上海] [Codex-CTO] [type:fix] WS-7733 双机守卫排除 Orca 本机 helper 并回读建票冲突
 
 - **根因**：`ps` 输出中的 `Application Support` 含空格，脚本路径解析被截成 `/Contents/Resources/daemon/out/main/daemon-entry.js`，旧规则只检查完整 `/Orca.app/Contents/` 路径，导致 Mini 和 MacBook Air 各自独立的 Orca 桌面 helper 被误判为双机业务 daemon 重复。
-- **修复**：`blackboard-v3/scripts/dual-machine-daemon-guard.ts` 用 daemon-host、Orca daemon socket 和官方 `--entry-path` 三个稳定命令行标记排除每机 helper，仍保留同名业务脚本告警。Multica 返回 `Active duplicate issue exists: WS-...` 时，守卫会回读该非终态票并写入本地去重状态，不再每小时把资源冲突记录成普通 `issue_create_failed`；真实 CLI 写入失败仍保留明确错误并允许下轮重试。
-- **验证与上线**：37/37 定向回归通过；用两台机器当前真实进程做隔离 dry-run 得到 `duplicate_count=0`、`skipped_reason=no_duplicates`。生产源码提交 `d5c8e2e` 已生效；launchd 未 reload/kickstart，保持 `runs=24`、末次退出码 0，等待下一自然小时轮读回。
-- **边界**：未停止进程、未关闭守卫、未清理生产状态、未向个人发送消息；WS-6677 保留为历史误报承载票，WS-7733 等自然轮验收后收口。
+- **修复**：`blackboard-v3/scripts/dual-machine-daemon-guard.ts` 用 daemon-host、Orca daemon socket 和官方 `--entry-path` 三个稳定命令行标记排除每机 helper，仍保留同名业务脚本告警；按脚本路径而非仅 basename 去重。Multica 返回带票号或通用资源冲突时，守卫会在 WS-1270 子票中查找唯一精确的非终态匹配并回读确认后写入本地状态；真实 CLI 写入失败返回 2，wrapper 留下可执行恢复入口且不误写成功状态。日志和工单不再携带完整进程命令，新告警补七天 due date。
+- **验证与上线**：最终生产源码提交 `af0cf86`。39/39 定向回归、472 assertions 通过；五份脱敏历史样本从 `issue_create_failed` 回放为 `no_duplicates` 且建票数为 0；通用冲突回放正确复用 WS-6677，真实 `/srv/shipping/daemon-entry.js` 重复仍可检出；权限拒绝回放由 wrapper 返回 2。2026-12-14 11:37 UTC 全 wrapper 实机 dry-run 得到 `checked=18`、`warnings=0`、`duplicate_count=0`、`skipped_reason=no_duplicates`。launchd 未 reload/kickstart，保持 `runs=24`、末次退出码 0。
+- **边界**：未停止进程、未关闭守卫、未清理生产状态、未向个人发送消息；WS-6677 保留为历史误报承载票，WS-7733 已转 `in_review`。
 
