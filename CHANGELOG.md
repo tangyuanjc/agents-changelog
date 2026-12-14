@@ -7947,3 +7947,10 @@ JC 17:31 双命题:
 - **纠正上一轮越界改动**：系统性聚类重新只取 `active_f`，按逐条车道口径已恢复的 A 类失败不再回灌系统性簇；删除 `a_recovered` 的系统性成员过滤；两处通知参数恢复 `a_live or None`。非 A 类及仍未恢复的 A 类保留本票的新系统性恢复判定。混合 A 类簇只对未恢复车道发单对象 A 类告警，已恢复车道不进 P0。
 - **验证**：安装件重跑同一份冻结数据，10/1、10/2 组织群正文与 CSO 附件 `replay_old.json` 逐字一致，10/2「A类·已自愈」收尾恢复；10/3 仍仅 Grok 426 P0，周额度与 Cursor 126 留恢复证据。134 项 pytest、32/32 覆盖检查通过。原始冻结记录另与实时 CLI 逐字段核对：85 条唯一记录全部找到，0 字段差异；范围及响应指纹留在交付证据中。
 - **上线**：PR #217 已合入 main `0b6f7e49f1cb3796ff20418a9ddfe66f06bbb79f` 并正式安装。install 输出、生产件和 origin/main 文件 SHA256 同为 `1a44bb6e33706678f65648d059bb126bd26f4ea822148cfb5b148d9c1caea441`。交 CSO 复验，本条不代替终验。
+## [2026-12-14 19:26 上海] [Codex-CTO] [type:fix] WS-7733 双机守卫排除 Orca 本机 helper 并回读建票冲突
+
+- **根因**：`ps` 输出中的 `Application Support` 含空格，脚本路径解析被截成 `/Contents/Resources/daemon/out/main/daemon-entry.js`，旧规则只检查完整 `/Orca.app/Contents/` 路径，导致 Mini 和 MacBook Air 各自独立的 Orca 桌面 helper 被误判为双机业务 daemon 重复。
+- **修复**：`blackboard-v3/scripts/dual-machine-daemon-guard.ts` 用 daemon-host、Orca daemon socket 和官方 `--entry-path` 三个稳定命令行标记排除每机 helper，仍保留同名业务脚本告警。Multica 返回 `Active duplicate issue exists: WS-...` 时，守卫会回读该非终态票并写入本地去重状态，不再每小时把资源冲突记录成普通 `issue_create_failed`；真实 CLI 写入失败仍保留明确错误并允许下轮重试。
+- **验证与上线**：37/37 定向回归通过；用两台机器当前真实进程做隔离 dry-run 得到 `duplicate_count=0`、`skipped_reason=no_duplicates`。生产源码提交 `d5c8e2e` 已生效；launchd 未 reload/kickstart，保持 `runs=24`、末次退出码 0，等待下一自然小时轮读回。
+- **边界**：未停止进程、未关闭守卫、未清理生产状态、未向个人发送消息；WS-6677 保留为历史误报承载票，WS-7733 等自然轮验收后收口。
+
